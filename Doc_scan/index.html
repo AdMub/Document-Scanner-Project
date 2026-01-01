@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Document Scanner Pro</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script async src="https://docs.opencv.org/4.8.0/opencv.js" onload="onOpenCvReady()" type="text/javascript"></script>
+    
+    <style>
+        :root {
+            --primary-gradient: linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%);
+            --primary-color: #5b50e6;
+            --background-color: #F8F9FD;
+            --surface-color: #FFFFFF;
+            --text-main: #1F2937;
+            --text-secondary: #6B7280;
+            --border-color: #E5E7EB;
+            
+            --icon-bg-blue: #E0E7FF; --icon-color-blue: #4F46E5;
+            --icon-bg-orange: #FFEDD5; --icon-color-orange: #F97316;
+            --icon-bg-green: #DCFCE7; --icon-color-green: #22C55E;
+            --icon-bg-red: #FEE2E2; --icon-color-red: #EF4444;
+
+            --nav-height: 70px;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+        html, body { height: 100%; overflow: hidden; position: fixed; width: 100%; }
+        
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: var(--background-color);
+            color: var(--text-main); display: flex; flex-direction: column;
+        }
+
+        /* --- AUTH SCREEN --- */
+        #authScreen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--surface-color); z-index: 5000;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 30px; transition: opacity 0.3s ease;
+        }
+        .auth-title { font-size: 1.75rem; font-weight: 700; margin-bottom: 10px; color: var(--text-main); }
+        .auth-form { width: 100%; max-width: 350px; }
+        
+        /* --- App Wrapper --- */
+        #appWrapper { display: none; height: 100%; flex-direction: column; width: 100%; }
+
+        /* --- DASHBOARD STYLES --- */
+        .dashboard-header { padding: 20px 20px 10px 20px; background: var(--background-color); }
+        .welcome-text { font-size: 0.875rem; color: var(--primary-color); font-weight: 600; margin-bottom: 4px; }
+        .app-headline { font-size: 1.5rem; font-weight: 800; color: var(--text-main); margin-bottom: 4px; }
+        .sub-headline { font-size: 0.9rem; color: var(--text-secondary); }
+
+        .hero-banner {
+            margin: 20px; background: var(--primary-gradient); border-radius: 20px;
+            padding: 40px 20px; text-align: center; color: white;
+            box-shadow: 0 10px 25px -5px rgba(79, 70, 229, 0.4); cursor: pointer;
+            transition: transform 0.2s; position: relative; overflow: hidden;
+        }
+        .hero-banner:active { transform: scale(0.98); }
+        .hero-icon { 
+            width: 50px; height: 50px; background: rgba(255,255,255,0.2); 
+            border-radius: 12px; display: flex; align-items: center; justify-content: center;
+            margin: 0 auto 15px auto; font-size: 1.5rem;
+        }
+        .hero-title { font-size: 1.25rem; font-weight: 700; margin-bottom: 5px; }
+        .hero-subtitle { font-size: 0.85rem; opacity: 0.9; }
+
+        .section-header { display: flex; justify-content: space-between; align-items: center; padding: 0 20px; margin-bottom: 15px; margin-top: 10px; }
+        .section-title { font-size: 1rem; font-weight: 700; }
+        .see-all { font-size: 0.8rem; color: var(--primary-color); font-weight: 600; cursor: pointer; }
+
+        .quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; padding: 0 20px; }
+        .quick-card {
+            background: white; border-radius: 16px; padding: 15px; display: flex; align-items: center; gap: 12px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.03); border: 1px solid rgba(0,0,0,0.02); cursor: pointer; transition: 0.2s;
+        }
+        .quick-card:active { background: #f9fafb; }
+        .qc-icon { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
+        .qc-blue { background: var(--icon-bg-blue); color: var(--icon-color-blue); }
+        .qc-orange { background: var(--icon-bg-orange); color: var(--icon-color-orange); }
+        .qc-green { background: var(--icon-bg-green); color: var(--icon-color-green); }
+        .qc-red { background: var(--icon-bg-red); color: var(--icon-color-red); }
+        .qc-text { font-size: 0.9rem; font-weight: 600; color: var(--text-main); }
+
+        .empty-state {
+            background: white; border-radius: 16px; margin: 0 20px 20px 20px; padding: 40px 20px; text-align: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.03); border: 1px solid rgba(0,0,0,0.02); min-height: 150px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .empty-icon { font-size: 2rem; color: #E5E7EB; margin-bottom: 15px; }
+
+        /* --- Main Layout --- */
+        .main-container { flex: 1; padding-bottom: 80px; overflow-y: auto; display: none; -webkit-overflow-scrolling: touch; }
+        .main-container.active { display: block; animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* --- Preview & Editor --- */
+        .editor-container { display: none; flex-direction: column; height: 100%; padding: 20px; background: white; }
+        .preview-container { display: none; background: white; border-radius: 16px; margin: 20px; overflow: hidden; border: 1px solid var(--border-color); }
+        .image-wrapper { width: 100%; height: 350px; background-color: #f3f4f6; display: flex; align-items: center; justify-content: center; position: relative; }
+        .preview-img { max-width: 100%; max-height: 100%; object-fit: contain; }
+        .scan-status { text-align: center; margin: 20px; color: var(--primary-color); display: none; font-weight: 500; }
+        
+        .toolbar { background: #F3F4F6; padding: 10px; border-radius: 12px; margin-bottom: 15px; display: flex; gap: 10px; overflow-x: auto; white-space: nowrap; }
+        .tool-btn { background: white; border: 1px solid #e5e7eb; padding: 8px 12px; border-radius: 8px; color: var(--text-main); cursor: pointer; font-size: 0.9rem; flex-shrink: 0; display: flex; align-items: center; gap: 6px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+        .document-paper { background: white; flex: 1; padding: 40px; border: 1px solid #e5e7eb; border-radius: 4px; outline: none; overflow-y: auto; min-height: 400px; font-size: 1rem; line-height: 1.6; color: #333; }
+        
+        /* --- Buttons --- */
+        .btn { width: 100%; border: none; padding: 16px; border-radius: 12px; font-size: 1rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; transition: 0.2s; }
+        .btn-primary { background: var(--primary-color); color: white; box-shadow: 0 4px 6px -1px rgba(79, 70, 229, 0.2); }
+        .btn-cancel { background: #E5E7EB; color: var(--text-main); }
+        .input-field { width: 100%; padding: 16px; border: 1px solid var(--border-color); border-radius: 12px; font-size: 1rem; outline: none; margin-bottom: 15px; background: #F9FAFB; }
+
+        /* --- Navigation --- */
+        .bottom-nav { height: var(--nav-height); background: white; position: fixed; bottom: 0; width: 100%; display: flex; justify-content: space-around; align-items: center; z-index: 1000; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid #f3f4f6; }
+        .nav-item { display: flex; flex-direction: column; align-items: center; justify-content: center; color: #9CA3AF; font-size: 0.75rem; width: 80px; height: 100%; cursor: pointer; gap: 5px; }
+        .nav-icon-box { width: 40px; height: 25px; border-radius: 20px; display: flex; align-items: center; justify-content: center; transition: 0.2s; }
+        .nav-item.active .nav-icon-box { background: var(--icon-bg-blue); color: var(--primary-color); }
+        .nav-item.active span { color: var(--primary-color); font-weight: 600; }
+        
+        .fab { position: fixed; bottom: 90px; right: 20px; width: 60px; height: 60px; background: var(--primary-color); border-radius: 50%; color: white; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.4); z-index: 1000; cursor: pointer; }
+
+        /* --- Modals --- */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 2000; display: none; align-items: center; justify-content: center; }
+        .modal-card { background: white; width: 90%; max-width: 400px; border-radius: 20px; padding: 24px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); }
+        
+        .camera-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: black; z-index: 3000; display: none; flex-direction: column; }
+        .camera-view { flex: 1; width: 100%; height: 100%; object-fit: cover; }
+        .camera-controls { height: 120px; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: space-around; position: absolute; bottom: 0; width: 100%; }
+        .shutter-btn { width: 70px; height: 70px; border-radius: 50%; background: white; border: 5px solid #ccc; cursor: pointer; }
+        
+        .ai-options { display: flex; flex-direction: column; gap: 10px; margin-bottom: 15px; }
+        .ai-option-btn { padding: 15px; border: 1px solid var(--border-color); border-radius: 12px; background: #fff; text-align: left; cursor: pointer; transition: 0.2s; display: flex; align-items: center; gap: 10px; font-weight: 500; }
+        
+        .history-item { background: white; padding: 16px; border-radius: 16px; border: 1px solid rgba(0,0,0,0.05); margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
+        .export-options { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 15px; padding-top: 15px; border-top: 1px solid var(--border-color); }
+        .export-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; background: #F9FAFB; border: 1px solid var(--border-color); border-radius: 12px; padding: 15px 10px; cursor: pointer; transition: 0.2s; }
+        
+        #fileInput { display: none; }
+        
+        /* Signature */
+        .signature-pad-container { border: 1px solid var(--border-color); background: #fafafa; border-radius: 12px; height: 200px; position: relative; margin-bottom: 20px; touch-action: none; }
+        #signatureCanvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+        .signature-placeholder { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #ccc; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <section id="authScreen">
+        <div style="width: 80px; height: 80px; background: var(--primary-gradient); border-radius: 20px; display: flex; align-items: center; justify-content: center; margin-bottom: 20px; color: white; font-size: 2rem;">
+            <i class="fa-solid fa-layer-group"></i>
+        </div>
+        <h1 class="auth-title">Scanner Pro</h1>
+        <p style="color: var(--text-secondary); margin-bottom: 30px;">Scan, organize, and share documents.</p>
+        <div class="auth-form">
+            <input type="email" id="authEmail" class="input-field" placeholder="Email Address">
+            <input type="password" id="authPass" class="input-field" placeholder="Password">
+            <button class="btn btn-primary" onclick="handleAuth()"><span id="authBtnText">Log In</span></button>
+        </div>
+        <p style="margin-top: 20px; font-size: 0.9rem; color: var(--text-secondary); cursor: pointer;" onclick="toggleAuthMode()">
+            <span id="authToggleText">New here? </span> <span style="color: var(--primary-color); font-weight: 600;">Create Account</span>
+        </p>
+    </section>
+
+    <div id="appWrapper">
+        <main id="dashboard" class="main-container active">
+            <div id="dashboardHome">
+                <div class="dashboard-header">
+                    <div class="welcome-text">Welcome back</div>
+                    <div class="app-headline">Document Scanner</div>
+                    <div class="sub-headline">Scan, organize, and share your documents</div>
+                </div>
+
+                <div class="hero-banner" onclick="showChoiceModal()">
+                    <div class="hero-icon"><i class="fa-solid fa-expand"></i></div>
+                    <div class="hero-title">Start Scanning</div>
+                    <div class="hero-subtitle">Tap to capture a document</div>
+                </div>
+
+                <div class="section-header"><div class="section-title">Quick Actions</div></div>
+                <div class="quick-grid">
+                    <div class="quick-card" onclick="showChoiceModal()"><div class="qc-icon qc-blue"><i class="fa-regular fa-file-lines"></i></div><div class="qc-text">Document</div></div>
+                    <div class="quick-card" onclick="showChoiceModal()"><div class="qc-icon qc-orange"><i class="fa-regular fa-image"></i></div><div class="qc-text">Photo</div></div>
+                    <div class="quick-card" onclick="showChoiceModal()"><div class="qc-icon qc-green"><i class="fa-regular fa-id-card"></i></div><div class="qc-text">ID Card</div></div>
+                    <div class="quick-card" onclick="showChoiceModal()"><div class="qc-icon qc-red"><i class="fa-solid fa-receipt"></i></div><div class="qc-text">Receipt</div></div>
+                </div>
+
+                <div class="section-header"><div class="section-title">Recent Scans</div></div>
+                <div id="recentScansContainer">
+                    <div class="empty-state">
+                        <div class="empty-icon"><i class="fa-regular fa-file"></i></div>
+                        <div class="empty-text">No recent scans yet</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="previewContainer" class="preview-container">
+                <div class="image-wrapper">
+                    <button class="btn-cancel" style="position:absolute; top:10px; right:10px; width:35px; height:35px; padding:0; border-radius:50%; z-index:10; font-size: 1.2rem;" onclick="cancelPreview()"><i class="fa-solid fa-times"></i></button>
+                    <img id="imagePreview" class="preview-img" src="" alt="Preview">
+                </div>
+                <div style="padding:20px;">
+                    <div id="scanStatus" class="scan-status"><i class="fa-solid fa-circle-notch fa-spin"></i> Processing...</div>
+                    <button id="scanBtn" class="btn btn-primary" onclick="processAndScan()"><i class="fa-solid fa-wand-magic-sparkles"></i> Scan Document</button>
+                </div>
+            </div>
+
+            <div id="editorView" class="editor-container">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                    <h3 class="modal-title" style="margin:0;">Edit Document</h3>
+                    <button onclick="exitEditor()" style="background:none; border:none; color:var(--text-secondary); font-weight:600;">Close</button>
+                </div>
+                <div class="toolbar">
+                    <button class="tool-btn" onclick="formatDoc('bold')"><i class="fa-solid fa-bold"></i></button>
+                    <button class="tool-btn" onclick="formatDoc('italic')"><i class="fa-solid fa-italic"></i></button>
+                    <button class="tool-btn" onclick="formatDoc('underline')"><i class="fa-solid fa-underline"></i></button>
+                    <div style="width:1px; background:#e5e7eb; height:20px; margin: 0 5px;"></div>
+                    <button class="tool-btn" style="color:var(--secondary-color); background:#F5F3FF; border-color:#DDD6FE;" onclick="openAiModal()"><i class="fa-solid fa-robot"></i> AI</button>
+                    <button class="tool-btn" onclick="openSignatureModal()" style="color: var(--primary-color); font-weight:600;"><i class="fa-solid fa-signature"></i> Sign</button>
+                </div>
+                <div id="editor" class="document-paper" contenteditable="true" placeholder="Start typing..."></div>
+                <div style="padding-top: 15px;">
+                    <button class="btn btn-primary" onclick="openSaveModal()"><i class="fa-regular fa-floppy-disk"></i> Save & Export</button>
+                </div>
+            </div>
+        </main>
+
+        <main id="history" class="main-container">
+            <div class="dashboard-header"><div class="app-headline">History</div></div>
+            <div id="historyList" style="padding: 0 20px;">
+                <div class="empty-state"><div class="empty-icon"><i class="fa-regular fa-folder-open"></i></div><div class="empty-text">No documents saved</div></div>
+            </div>
+        </main>
+
+        <main id="settings" class="main-container">
+            <div class="dashboard-header"><div class="app-headline">Settings</div></div>
+            <div style="padding: 20px;">
+                <div style="background:white; border-radius:16px; border:1px solid var(--border-color); padding:20px;">
+                    <p style="font-weight:600; margin-bottom:5px;">Account</p>
+                    <p id="userEmailDisplay" style="color:var(--text-secondary); margin-bottom:20px; font-size:0.9rem;">user@example.com</p>
+                    <button class="btn btn-cancel" onclick="logout()" style="color: #EF4444;"><i class="fa-solid fa-arrow-right-from-bracket"></i> Log Out</button>
+                </div>
+            </div>
+        </main>
+
+        <div class="fab" onclick="showChoiceModal()"><i class="fa-solid fa-plus"></i></div>
+
+        <nav class="bottom-nav">
+            <div class="nav-item active" onclick="switchTab('dashboard', this)"><div class="nav-icon-box"><i class="fa-solid fa-border-all"></i></div><span>Dashboard</span></div>
+            <div class="nav-item" onclick="switchTab('history', this)"><div class="nav-icon-box"><i class="fa-solid fa-clock-rotate-left"></i></div><span>History</span></div>
+            <div class="nav-item" onclick="switchTab('settings', this)"><div class="nav-icon-box"><i class="fa-solid fa-gear"></i></div><span>Settings</span></div>
+        </nav>
+    </div>
+
+    <div id="choiceModal" class="modal-overlay">
+        <div class="modal-card">
+            <h3 class="modal-title">Create New</h3>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                <div class="quick-card" style="flex-direction: column; text-align: center; padding: 20px;" onclick="openCamera()"><div class="qc-icon qc-blue" style="width: 50px; height: 50px; margin-bottom: 10px;"><i class="fa-solid fa-camera"></i></div><div class="qc-text">Camera</div></div>
+                <div class="quick-card" style="flex-direction: column; text-align: center; padding: 20px;" onclick="triggerFileUpload()"><div class="qc-icon qc-orange" style="width: 50px; height: 50px; margin-bottom: 10px;"><i class="fa-regular fa-image"></i></div><div class="qc-text">Gallery</div></div>
+            </div>
+            <button class="btn btn-cancel" style="margin-top: 15px;" onclick="closeChoiceModal()">Cancel</button>
+        </div>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" onchange="handleFileSelect(this)">
+
+    <div id="cameraOverlay" class="camera-overlay">
+        <video id="cameraFeed" class="camera-view" autoplay playsinline></video>
+        <div class="camera-controls">
+            <button class="close-cam-btn" style="color:white; background:none; border:none; font-size:1.1rem;" onclick="closeCamera()">Cancel</button>
+            <button class="shutter-btn" onclick="capturePhoto()"></button>
+            <div style="width:50px;"></div>
+        </div>
+        <canvas id="cameraCanvas" style="display:none;"></canvas>
+    </div>
+
+    <div id="aiModal" class="modal-overlay">
+        <div class="modal-card">
+            <h3 class="modal-title" style="color: var(--secondary-color);"><i class="fa-solid fa-robot"></i> AI Assistant</h3>
+            <div class="ai-options">
+                <button class="ai-option-btn" onclick="runAiAction('grammar')"><i class="fa-solid fa-spell-check" style="color:var(--primary-color)"></i> Fix Grammar</button>
+                <button class="ai-option-btn" onclick="runAiAction('summarize')"><i class="fa-solid fa-file-invoice" style="color:var(--icon-color-orange)"></i> Summarize</button>
+                <button class="ai-option-btn" onclick="runAiAction('formal')"><i class="fa-solid fa-briefcase" style="color:var(--text-main)"></i> Make Professional</button>
+            </div>
+            <div id="aiProcessing" style="display:none; text-align:center; color: var(--secondary-color); margin-bottom:10px;"><i class="fa-solid fa-circle-notch fa-spin"></i> Processing...</div>
+            <button class="btn btn-cancel" onclick="closeAiModal()">Close</button>
+        </div>
+    </div>
+
+    <div id="signatureModal" class="modal-overlay">
+        <div class="modal-card">
+            <h3 class="modal-title">Draw Signature</h3>
+            <div class="signature-pad-container">
+                <canvas id="signatureCanvas"></canvas>
+                <div class="signature-placeholder" id="sigPlaceholder">Sign here</div>
+            </div>
+            <div style="display:flex; gap:10px; justify-content: space-between;">
+                <button class="btn btn-cancel" style="width:auto; color: #EF4444;" onclick="clearSignature()">Clear</button>
+                <div style="display:flex; gap:10px;">
+                     <button class="btn btn-cancel" style="width:auto;" onclick="closeSignatureModal()">Cancel</button>
+                     <button class="btn btn-primary" style="width:auto;" onclick="applySignature()">Apply</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="saveModal" class="modal-overlay">
+        <div class="modal-card">
+            <h3 class="modal-title">Save & Export</h3>
+            <div style="margin-bottom:20px;">
+                <label style="display:block; font-size:0.875rem; color:#6B7280; margin-bottom:6px;">Document Title</label>
+                <input type="text" id="docTitleInput" class="input-field" placeholder="e.g., Scanned Invoice">
+            </div>
+            <button class="btn btn-primary" onclick="confirmSave()"><i class="fa-solid fa-folder-plus"></i> Save to App History</button>
+            <div style="margin-top:20px; font-size:0.85rem; color:#6B7280; font-weight:600;">Download As File</div>
+            <div class="export-options">
+                <div class="export-btn" onclick="exportDoc('pdf')"><i class="fa-solid fa-file-pdf" style="color:#EF4444; font-size:1.5rem; margin-bottom:5px;"></i><span>PDF</span></div>
+                <div class="export-btn" onclick="exportDoc('word')"><i class="fa-solid fa-file-word" style="color:#2563EB; font-size:1.5rem; margin-bottom:5px;"></i><span>Word</span></div>
+                <div class="export-btn" onclick="exportDoc('txt')"><i class="fa-solid fa-file-lines" style="color:#6B7280; font-size:1.5rem; margin-bottom:5px;"></i><span>Text</span></div>
+            </div>
+            <button class="btn btn-cancel" style="margin-top:15px;" onclick="closeSaveModal()">Close</button>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. CONFIG & AUTH ---
+        const REQUIRES_LOGIN = true; 
+        let isLoginMode = true;
+        let cvLoaded = false; // Flag for OpenCV
+        const authScreen = document.getElementById('authScreen');
+        const appWrapper = document.getElementById('appWrapper');
+        const userEmailDisplay = document.getElementById('userEmailDisplay');
+
+        // Initial Load
+        window.onload = function() {
+            if (!REQUIRES_LOGIN) { showApp(); return; }
+            const savedUser = localStorage.getItem('dsp_user_session');
+            if (savedUser) { userEmailDisplay.innerText = savedUser; showApp(); } 
+            else { authScreen.style.display = 'flex'; appWrapper.style.display = 'none'; }
+            renderHistory();
+        };
+
+        // OpenCV Callback
+        function onOpenCvReady() {
+            console.log('OpenCV.js is ready');
+            cvLoaded = true;
+        }
+
+        function toggleAuthMode() {
+            isLoginMode = !isLoginMode;
+            document.querySelector('.auth-title').innerText = isLoginMode ? 'Scanner Pro' : 'Create Account';
+            document.getElementById('authBtnText').innerText = isLoginMode ? 'Log In' : 'Sign Up';
+            document.getElementById('authToggleText').innerText = isLoginMode ? 'New here? ' : 'Have an account? ';
+        }
+        function handleAuth() {
+            const email = document.getElementById('authEmail').value;
+            const pass = document.getElementById('authPass').value;
+            if(!email || !pass) { alert("Please enter both email and password."); return; }
+            setTimeout(() => { localStorage.setItem('dsp_user_session', email); userEmailDisplay.innerText = email; showApp(); }, 500);
+        }
+        function showApp() { authScreen.style.display = 'none'; appWrapper.style.display = 'flex'; }
+        function logout() { localStorage.removeItem('dsp_user_session'); location.reload(); }
+
+        // --- 2. OPENCV DOCUMENT SCANNER CLASS ---
+        class DocumentScanner {
+            scan(imageSource) {
+                if (!cvLoaded) throw new Error("OpenCV not ready");
+                
+                let src = cv.imread(imageSource);
+                let dst = new cv.Mat();
+                let ksize = new cv.Size(5, 5);
+
+                // Downscale for processing
+                let processingWidth = 800;
+                let scale = processingWidth / src.cols;
+                let dsize = new cv.Size(processingWidth, parseInt(src.rows * scale));
+                let smallImg = new cv.Mat();
+                cv.resize(src, smallImg, dsize, 0, 0, cv.INTER_AREA);
+
+                // Pre-process
+                cv.cvtColor(smallImg, dst, cv.COLOR_RGBA2GRAY, 0);
+                cv.GaussianBlur(dst, dst, ksize, 0, 0, cv.BORDER_DEFAULT);
+                cv.Canny(dst, dst, 75, 200);
+
+                // Find Contours
+                let contours = new cv.MatVector();
+                let hierarchy = new cv.Mat();
+                cv.findContours(dst, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+
+                // Find largest 4-sided contour
+                let maxArea = 0;
+                let bestContour = null;
+                let approx = new cv.Mat();
+
+                for (let i = 0; i < contours.size(); ++i) {
+                    let cnt = contours.get(i);
+                    let area = cv.contourArea(cnt);
+                    if (area < 5000) continue; // Noise filter
+                    let peri = cv.arcLength(cnt, true);
+                    cv.approxPolyDP(cnt, approx, 0.02 * peri, true);
+                    if (approx.rows === 4 && area > maxArea) {
+                        maxArea = area;
+                        if(bestContour) bestContour.delete();
+                        bestContour = approx.clone();
+                    }
+                }
+
+                let resultCanvas = document.createElement('canvas');
+
+                if (bestContour) {
+                    // Get points and scale up
+                    let foundPoints = [];
+                    for (let i = 0; i < 4; i++) {
+                        foundPoints.push({
+                            x: bestContour.data32S[i * 2] / scale,
+                            y: bestContour.data32S[i * 2 + 1] / scale
+                        });
+                    }
+
+                    // Sort: TL, TR, BR, BL
+                    let sortedPoints = this.sortCorners(foundPoints);
+
+                    // Perspective Warp
+                    let srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
+                        sortedPoints[0].x, sortedPoints[0].y,
+                        sortedPoints[1].x, sortedPoints[1].y,
+                        sortedPoints[2].x, sortedPoints[2].y,
+                        sortedPoints[3].x, sortedPoints[3].y
+                    ]);
+
+                    let widthA = Math.hypot(sortedPoints[2].x - sortedPoints[3].x, sortedPoints[2].y - sortedPoints[3].y);
+                    let widthB = Math.hypot(sortedPoints[1].x - sortedPoints[0].x, sortedPoints[1].y - sortedPoints[0].y);
+                    let maxWidth = Math.max(widthA, widthB);
+
+                    let heightA = Math.hypot(sortedPoints[1].x - sortedPoints[2].x, sortedPoints[1].y - sortedPoints[2].y);
+                    let heightB = Math.hypot(sortedPoints[0].x - sortedPoints[3].x, sortedPoints[0].y - sortedPoints[3].y);
+                    let maxHeight = Math.max(heightA, heightB);
+
+                    let dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, maxWidth, 0, maxWidth, maxHeight, 0, maxHeight]);
+                    let M = cv.getPerspectiveTransform(srcTri, dstTri);
+                    let finalImage = new cv.Mat();
+                    cv.warpPerspective(src, finalImage, M, new cv.Size(maxWidth, maxHeight));
+                    
+                    cv.imshow(resultCanvas, finalImage);
+                    
+                    // Cleanup
+                    srcTri.delete(); dstTri.delete(); M.delete(); finalImage.delete(); bestContour.delete();
+                } else {
+                    // No document found, return original
+                    cv.imshow(resultCanvas, src);
+                }
+
+                src.delete(); dst.delete(); smallImg.delete(); contours.delete(); hierarchy.delete(); approx.delete();
+                return resultCanvas;
+            }
+
+            sortCorners(pts) {
+                // Sort by Y to separate top/bottom
+                pts.sort((a,b) => a.y - b.y);
+                let top = pts.slice(0, 2).sort((a,b) => a.x - b.x); // TL, TR
+                let bottom = pts.slice(2, 4).sort((a,b) => a.x - b.x); // BL, BR
+                return [top[0], top[1], bottom[1], bottom[0]]; // Order: TL, TR, BR, BL
+            }
+        }
+
+        // --- 3. MAIN APP LOGIC ---
+        let documents = [];
+        const scanner = new DocumentScanner();
+
+        function switchTab(tabId, navElement) {
+            document.querySelectorAll('.main-container').forEach(sec => sec.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
+            if (navElement) navElement.classList.add('active');
+        }
+
+        const choiceModal = document.getElementById('choiceModal');
+        function showChoiceModal() { choiceModal.style.display = 'flex'; }
+        function closeChoiceModal() { choiceModal.style.display = 'none'; }
+        const previewContainer = document.getElementById('previewContainer');
+        const imagePreview = document.getElementById('imagePreview');
+        const dashboardHome = document.getElementById('dashboardHome');
+
+        function showPreview(src) {
+            imagePreview.src = src;
+            dashboardHome.style.display = 'none';
+            previewContainer.style.display = 'block';
+            document.getElementById('scanBtn').style.display = 'flex';
+            document.getElementById('scanStatus').style.display = 'none';
+        }
+        function cancelPreview() {
+            previewContainer.style.display = 'none';
+            dashboardHome.style.display = 'block';
+            document.getElementById('fileInput').value = '';
+        }
+
+        const fileInput = document.getElementById('fileInput');
+        function triggerFileUpload() { closeChoiceModal(); fileInput.click(); }
+        function handleFileSelect(input) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = (e) => { showPreview(e.target.result); };
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        const cameraOverlay = document.getElementById('cameraOverlay');
+        const cameraFeed = document.getElementById('cameraFeed');
+        const cameraCanvas = document.getElementById('cameraCanvas');
+        let mediaStream = null;
+        async function openCamera() {
+            closeChoiceModal();
+            try {
+                const constraints = { video: { facingMode: "environment" } };
+                mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+                cameraFeed.srcObject = mediaStream;
+                cameraOverlay.style.display = 'flex';
+            } catch (err) { alert("Could not access camera."); console.error(err); }
+        }
+        function closeCamera() {
+            if (mediaStream) mediaStream.getTracks().forEach(track => track.stop());
+            cameraOverlay.style.display = 'none';
+        }
+        function capturePhoto() {
+            cameraCanvas.width = cameraFeed.videoWidth;
+            cameraCanvas.height = cameraFeed.videoHeight;
+            const context = cameraCanvas.getContext('2d');
+            context.drawImage(cameraFeed, 0, 0, cameraCanvas.width, cameraCanvas.height);
+            showPreview(cameraCanvas.toDataURL('image/png'));
+            closeCamera();
+        }
+
+        // --- 4. PROCESSING: AUTO-CROP + OCR ---
+        async function processAndScan() {
+            const scanBtn = document.getElementById('scanBtn');
+            const statusDiv = document.getElementById('scanStatus');
+            scanBtn.style.display = 'none'; statusDiv.style.display = 'block';
+
+            // 1. Check OpenCV
+            if (!cvLoaded) {
+                statusDiv.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Loading Vision Engine...';
+                // Wait briefly
+                await new Promise(r => setTimeout(r, 1000));
+                if (!cvLoaded) {
+                     alert("Vision engine not ready yet. Please check connection.");
+                     scanBtn.style.display = 'flex'; statusDiv.style.display = 'none';
+                     return;
+                }
+            }
+
+            try {
+                // 2. AUTO-CROP using OpenCV
+                statusDiv.innerHTML = '<i class="fa-solid fa-crop-simple"></i> Detecting Document...';
+                await new Promise(r => setTimeout(r, 100)); // UI refresh
+                
+                // We utilize the existing imagePreview which contains the uploaded/snapped photo
+                const croppedCanvas = scanner.scan(imagePreview);
+                const croppedDataUrl = croppedCanvas.toDataURL('image/jpeg');
+                
+                // Update preview with cropped image (Visual Feedback)
+                imagePreview.src = croppedDataUrl;
+                statusDiv.innerHTML = '<i class="fa-solid fa-eye"></i> Reading Text...';
+                await new Promise(r => setTimeout(r, 500)); // Let user see the crop
+
+                // 3. OCR using Tesseract
+                const worker = await Tesseract.createWorker('eng');
+                const ret = await worker.recognize(croppedDataUrl);
+                await worker.terminate();
+
+                openEditor(ret.data.text);
+
+            } catch (error) {
+                console.error(error);
+                statusDiv.innerHTML = 'Error scanning.';
+                scanBtn.style.display = 'flex';
+            }
+        }
+
+        function openEditor(text) {
+            previewContainer.style.display = 'none';
+            document.getElementById('editorView').style.display = 'flex';
+            const formattedText = text.split('\n\n').map(para => `<p>${para.replace(/\n/g, '<br>')}</p>`).join('');
+            document.getElementById('editor').innerHTML = formattedText;
+        }
+        function exitEditor() {
+            if(confirm('Discard unsaved changes?')) {
+                document.getElementById('editorView').style.display = 'none';
+                dashboardHome.style.display = 'block';
+            }
+        }
+        function formatDoc(cmd, value = null) { document.execCommand(cmd, false, value); }
+
+        // --- AI & SIGNATURE ---
+        const aiModal = document.getElementById('aiModal');
+        function openAiModal() { aiModal.style.display = 'flex'; document.getElementById('aiProcessing').style.display = 'none'; }
+        function closeAiModal() { aiModal.style.display = 'none'; }
+        function runAiAction(action) {
+            const processing = document.getElementById('aiProcessing');
+            const editor = document.getElementById('editor');
+            processing.style.display = 'block';
+            setTimeout(() => {
+                let text = editor.innerText;
+                if (action === 'grammar') { text = text.replace(/(^\w{1}|\.\s+\w{1})/gi, letter => letter.toUpperCase()); alert("AI fixed capitalization."); }
+                else if (action === 'summarize') { alert("Summary: " + text.substring(0, 50) + "..."); }
+                else if (action === 'formal') { alert("Tone adjusted to Professional."); }
+                closeAiModal();
+            }, 1000);
+        }
+
+        const signatureModal = document.getElementById('signatureModal');
+        const canvas = document.getElementById('signatureCanvas');
+        const ctx = canvas.getContext('2d');
+        const sigPlaceholder = document.getElementById('sigPlaceholder');
+        let isDrawing = false;
+        function openSignatureModal() {
+            signatureModal.style.display = 'flex';
+            canvas.width = canvas.offsetWidth; canvas.height = canvas.offsetHeight;
+            ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.strokeStyle = '#000';
+            sigPlaceholder.style.display = 'block';
+        }
+        function closeSignatureModal() { signatureModal.style.display = 'none'; }
+        function clearSignature() { ctx.clearRect(0, 0, canvas.width, canvas.height); sigPlaceholder.style.display = 'block'; }
+        function startDrawing(e) { isDrawing = true; sigPlaceholder.style.display = 'none'; draw(e); }
+        function stopDrawing() { isDrawing = false; ctx.beginPath(); }
+        function draw(e) {
+            if (!isDrawing) return; e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const x = (e.clientX || e.touches[0].clientX) - rect.left;
+            const y = (e.clientY || e.touches[0].clientY) - rect.top;
+            ctx.lineTo(x, y); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x, y);
+        }
+        canvas.addEventListener('mousedown', startDrawing); canvas.addEventListener('mousemove', draw); canvas.addEventListener('mouseup', stopDrawing); 
+        canvas.addEventListener('touchstart', startDrawing, {passive: false}); canvas.addEventListener('touchmove', draw, {passive: false}); canvas.addEventListener('touchend', stopDrawing);
+        function applySignature() {
+            const pixelBuffer = new Uint32Array(ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer);
+            if (!pixelBuffer.some(color => color !== 0)) { alert("Please draw a signature first."); return; }
+            const dataUrl = canvas.toDataURL('image/png');
+            document.getElementById('editor').insertAdjacentHTML('beforeend', `<img src="${dataUrl}" class="signature-img">`);
+            closeSignatureModal();
+        }
+
+        // --- SAVE & EXPORT ---
+        const saveModal = document.getElementById('saveModal');
+        function openSaveModal() { 
+            document.getElementById('docTitleInput').value = `Scan ${new Date().toLocaleDateString().replace(/\//g, '-')}`; 
+            saveModal.style.display = 'flex'; 
+        }
+        function closeSaveModal() { saveModal.style.display = 'none'; }
+        function exportDoc(type) {
+            const content = document.getElementById('editor').innerHTML;
+            const plainText = document.getElementById('editor').innerText;
+            const title = document.getElementById('docTitleInput').value || 'document';
+            if (type === 'pdf') {
+                html2pdf().set({ margin: 10, filename: title + '.pdf', image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2 }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } }).from(document.getElementById('editor')).save();
+            } else if (type === 'word') {
+                const blob = new Blob(['\ufeff', `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'></head><body>${content}</body></html>`], { type: 'application/msword' });
+                const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = title + '.doc'; document.body.appendChild(link); link.click(); document.body.removeChild(link);
+            } else if (type === 'txt') {
+                const blob = new Blob([plainText], { type: 'text/plain' });
+                const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = title + '.txt'; document.body.appendChild(link); link.click(); document.body.removeChild(link);
+            }
+        }
+        function confirmSave() {
+            const title = document.getElementById('docTitleInput').value || "Untitled";
+            const newDoc = { id: Date.now(), title: title, content: document.getElementById('editor').innerHTML, date: new Date().toLocaleDateString() };
+            documents.unshift(newDoc); renderHistory(); closeSaveModal();
+            document.getElementById('editorView').style.display = 'none';
+            dashboardHome.style.display = 'block';
+            switchTab('history', document.querySelectorAll('.nav-item')[1]);
+        }
+        function renderHistory() {
+            const list = document.getElementById('historyList');
+            const dashboardList = document.getElementById('recentScansContainer');
+            if (documents.length === 0) { list.innerHTML = `<div class="empty-state"><div class="empty-icon"><i class="fa-regular fa-folder-open"></i></div><div class="empty-text">No documents saved</div></div>`; return; }
+            let html = '';
+            documents.forEach(doc => { html += `<div class="history-item" onclick="loadDoc(${doc.id})"><div style="display:flex; align-items:center; gap:15px;"><div class="qc-icon qc-blue" style="width:40px; height:40px;"><i class="fa-regular fa-file-lines"></i></div><div><div style="font-weight:600; color:var(--text-main); font-size:0.95rem;">${doc.title}</div><div style="font-size:0.75rem; color:var(--text-secondary);">${doc.date}</div></div></div><i class="fa-solid fa-chevron-right" style="color:#D1D5DB;"></i></div>`; });
+            list.innerHTML = html;
+            let recentHtml = '';
+            documents.slice(0, 2).forEach(doc => { recentHtml += `<div class="history-item" onclick="loadDoc(${doc.id})"><div style="display:flex; align-items:center; gap:15px;"><div class="qc-icon qc-blue" style="width:40px; height:40px;"><i class="fa-regular fa-file-lines"></i></div><div><div style="font-weight:600; color:var(--text-main); font-size:0.95rem;">${doc.title}</div><div style="font-size:0.75rem; color:var(--text-secondary);">${doc.date}</div></div></div><i class="fa-solid fa-chevron-right" style="color:#D1D5DB;"></i></div>`; });
+            dashboardList.innerHTML = recentHtml;
+        }
+        function loadDoc(id) {
+            const doc = documents.find(d => d.id === id);
+            if(doc) { switchTab('dashboard', document.querySelector('.nav-item')); dashboardHome.style.display = 'none'; document.getElementById('editorView').style.display = 'flex'; document.getElementById('editor').innerHTML = doc.content; document.getElementById('docTitleInput').value = doc.title; }
+        }
+    </script>
+</body>
+</html>

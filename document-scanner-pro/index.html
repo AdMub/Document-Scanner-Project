@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Document Scanner Pro</title>
+    
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#5b50e6">
+
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2983/2983818.png">
+    
+    <link rel="stylesheet" href="assets/css/style.css">
+
+    <script src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+    <script async src="https://docs.opencv.org/4.8.0/opencv.js" onload="window.onOpenCvReady()" type="text/javascript"></script>
+</head>
+<body>
+
+    <section id="authScreen">
+        <div class="auth-logo-box"><i class="fa-solid fa-layer-group"></i></div>
+        <h1 class="auth-title">Scanner Pro</h1>
+        <p class="auth-sub">Scan, organize, and share documents.</p>
+        <div class="auth-form">
+            <input type="email" id="authEmail" class="input-field" placeholder="Email Address">
+            <input type="password" id="authPass" class="input-field" placeholder="Password">
+            <button class="btn btn-primary" onclick="handleAuth()"><span id="authBtnText">Log In</span></button>
+        </div>
+        <p class="auth-toggle" onclick="toggleAuthMode()">
+            <span id="authToggleText">New here? </span> <span class="highlight">Create Account</span>
+        </p>
+    </section>
+
+    <div id="appWrapper">
+        <main id="dashboard" class="main-container active">
+            <div id="dashboardHome">
+                <div class="dashboard-header">
+                    <div class="welcome-text">Welcome back</div>
+                    <div class="app-headline">Document Scanner</div>
+                </div>
+
+                <div class="hero-banner" onclick="showChoiceModal()">
+                    <div class="hero-icon"><i class="fa-solid fa-expand"></i></div>
+                    <div class="hero-title">Start Scanning</div>
+                    <div class="hero-subtitle">Tap to capture a document</div>
+                </div>
+
+                <div class="section-header"><div class="section-title">Quick Actions</div></div>
+                <div class="quick-grid">
+                    <div class="quick-card" onclick="showChoiceModal()"><div class="qc-icon qc-blue"><i class="fa-regular fa-file-lines"></i></div><div class="qc-text">Document</div></div>
+                    <div class="quick-card" onclick="showChoiceModal()"><div class="qc-icon qc-orange"><i class="fa-regular fa-image"></i></div><div class="qc-text">Photo</div></div>
+                    <div class="quick-card" onclick="showChoiceModal()"><div class="qc-icon qc-green"><i class="fa-regular fa-id-card"></i></div><div class="qc-text">ID Card</div></div>
+                    <div class="quick-card" onclick="showChoiceModal()"><div class="qc-icon qc-red"><i class="fa-solid fa-receipt"></i></div><div class="qc-text">Receipt</div></div>
+                </div>
+
+                <div class="section-header"><div class="section-title">Recent Scans</div></div>
+                <div id="recentScansContainer">
+                    <div class="empty-state">
+                        <div class="empty-icon"><i class="fa-regular fa-file"></i></div>
+                        <div class="empty-text">No recent scans yet</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="previewContainer" class="preview-container">
+                <div class="image-wrapper">
+                    <button class="btn-cancel close-preview-btn" onclick="cancelPreview()"><i class="fa-solid fa-times"></i></button>
+                    <img id="imagePreview" class="preview-img" src="" alt="Preview">
+                </div>
+                <div style="padding:20px;">
+                    <div id="scanStatus" class="scan-status"><i class="fa-solid fa-circle-notch fa-spin"></i> Processing...</div>
+                    <button id="scanBtn" class="btn btn-primary" onclick="processAndScan()"><i class="fa-solid fa-wand-magic-sparkles"></i> Scan Document</button>
+                </div>
+            </div>
+
+            <div id="editorView" class="editor-container">
+                <div class="editor-header">
+                    <h3 class="modal-title" style="margin:0;">Edit Document</h3>
+                    <button onclick="exitEditor()" class="text-btn">Close</button>
+                </div>
+                <div class="toolbar">
+                    <button class="tool-btn" onclick="formatDoc('bold')"><i class="fa-solid fa-bold"></i></button>
+                    <button class="tool-btn" onclick="formatDoc('italic')"><i class="fa-solid fa-italic"></i></button>
+                    <button class="tool-btn" onclick="formatDoc('underline')"><i class="fa-solid fa-underline"></i></button>
+                    <div class="separator"></div>
+                    <button class="tool-btn ai-btn" onclick="openAiModal()"><i class="fa-solid fa-robot"></i> AI</button>
+                    <button class="tool-btn" onclick="openTemplateModal()"><i class="fa-solid fa-file-invoice"></i> Templates</button>
+                    <button class="tool-btn sign-btn" onclick="openSignatureModal()"><i class="fa-solid fa-signature"></i> Sign</button>
+                </div>
+                <div id="editor" class="document-paper" contenteditable="true" placeholder="Start typing..."></div>
+                <div style="padding-top: 15px;">
+                    <button class="btn btn-primary" onclick="openSaveModal()"><i class="fa-regular fa-floppy-disk"></i> Save & Export</button>
+                </div>
+            </div>
+        </main>
+
+        <main id="history" class="main-container">
+            <div class="dashboard-header"><div class="app-headline">History</div></div>
+            <div id="historyList" style="padding: 0 20px;">
+                <div class="empty-state"><div class="empty-icon"><i class="fa-regular fa-folder-open"></i></div><div class="empty-text">No documents saved</div></div>
+            </div>
+        </main>
+
+        <main id="settings" class="main-container">
+            <div class="dashboard-header"><div class="app-headline">Settings</div></div>
+            <div style="padding: 20px;">
+                <div class="settings-card">
+                    <p style="font-weight:600; margin-bottom:5px;">Account</p>
+                    <p id="userEmailDisplay" class="user-email">user@example.com</p>
+                    <button class="btn btn-cancel text-red" onclick="logout()"><i class="fa-solid fa-arrow-right-from-bracket"></i> Log Out</button>
+                </div>
+                <button id="installAppBtn" class="btn btn-primary" style="margin-top:20px; display:none;" onclick="installApp()"><i class="fa-solid fa-download"></i> Install App</button>
+            </div>
+        </main>
+
+        <div class="fab" onclick="showChoiceModal()"><i class="fa-solid fa-plus"></i></div>
+
+        <nav class="bottom-nav">
+            <div class="nav-item active" onclick="switchTab('dashboard', this)"><div class="nav-icon-box"><i class="fa-solid fa-border-all"></i></div><span>Dashboard</span></div>
+            <div class="nav-item" onclick="switchTab('history', this)"><div class="nav-icon-box"><i class="fa-solid fa-clock-rotate-left"></i></div><span>History</span></div>
+            <div class="nav-item" onclick="switchTab('settings', this)"><div class="nav-icon-box"><i class="fa-solid fa-gear"></i></div><span>Settings</span></div>
+        </nav>
+    </div>
+
+    <div id="choiceModal" class="modal-overlay">
+        <div class="modal-card">
+            <h3 class="modal-title">Create New</h3>
+            <div class="grid-2">
+                <div class="quick-card-col" onclick="openCamera()"><div class="qc-icon qc-blue icon-lg"><i class="fa-solid fa-camera"></i></div><div class="qc-text">Camera</div></div>
+                <div class="quick-card-col" onclick="triggerFileUpload()"><div class="qc-icon qc-orange icon-lg"><i class="fa-regular fa-image"></i></div><div class="qc-text">Gallery</div></div>
+            </div>
+            <button class="btn btn-cancel mt-15" onclick="closeChoiceModal()">Cancel</button>
+        </div>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" onchange="handleFileSelect(this)">
+
+    <div id="cameraOverlay" class="camera-overlay">
+        <video id="cameraFeed" class="camera-view" autoplay playsinline></video>
+        <div class="camera-controls">
+            <button class="close-cam-btn" onclick="closeCamera()">Cancel</button>
+            <button class="shutter-btn" onclick="capturePhoto()"></button>
+            <div style="width:50px;"></div>
+        </div>
+        <canvas id="cameraCanvas" style="display:none;"></canvas>
+    </div>
+
+    <div id="aiModal" class="modal-overlay">
+        <div class="modal-card">
+            <h3 class="modal-title text-purple"><i class="fa-solid fa-robot"></i> AI Assistant</h3>
+            <div class="ai-options">
+                <button class="ai-option-btn" onclick="runAiAction('grammar')"><i class="fa-solid fa-spell-check text-blue"></i> Fix Grammar</button>
+                <button class="ai-option-btn" onclick="runAiAction('summarize')"><i class="fa-solid fa-file-invoice text-orange"></i> Summarize</button>
+                <button class="ai-option-btn" onclick="runAiAction('formal')"><i class="fa-solid fa-briefcase text-dark"></i> Make Professional</button>
+            </div>
+            <div id="aiProcessing" class="processing-msg"><i class="fa-solid fa-circle-notch fa-spin"></i> Processing...</div>
+            <button class="btn btn-cancel" onclick="closeAiModal()">Close</button>
+        </div>
+    </div>
+
+    <div id="signatureModal" class="modal-overlay">
+        <div class="modal-card">
+            <h3 class="modal-title">Draw Signature</h3>
+            <div class="signature-pad-container"><canvas id="signatureCanvas"></canvas><div class="signature-placeholder" id="sigPlaceholder">Sign here</div></div>
+            <div class="flex-between">
+                <button class="btn btn-cancel text-red width-auto" onclick="clearSignature()">Clear</button>
+                <div class="flex-gap"><button class="btn btn-cancel width-auto" onclick="closeSignatureModal()">Cancel</button><button class="btn btn-primary width-auto" onclick="applySignature()">Apply</button></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="templateModal" class="modal-overlay">
+        <div class="modal-card">
+            <h3 class="modal-title">Choose Template</h3>
+            <p class="sub-text">This will overwrite current content.</p>
+            <div class="template-grid">
+                <div class="template-card" onclick="insertTemplate('invoice')"><i class="fa-solid fa-file-invoice-dollar"></i><div class="tpl-name">Invoice</div></div>
+                <div class="template-card" onclick="insertTemplate('letterhead')"><i class="fa-solid fa-file-contract"></i><div class="tpl-name">Letterhead</div></div>
+                <div class="template-card" onclick="insertTemplate('agreement')"><i class="fa-solid fa-handshake"></i><div class="tpl-name">Agreement</div></div>
+            </div>
+            <button class="btn btn-cancel mt-15" onclick="closeTemplateModal()">Cancel</button>
+        </div>
+    </div>
+
+    <div id="saveModal" class="modal-overlay">
+        <div class="modal-card">
+            <h3 class="modal-title">Save & Export</h3>
+            <div class="mb-20"><label class="input-label">Document Title</label><input type="text" id="docTitleInput" class="input-field" placeholder="e.g., Scanned Invoice"></div>
+            <button class="btn btn-primary" onclick="confirmSave()"><i class="fa-solid fa-folder-plus"></i> Save to App History</button>
+            <div class="export-label">Download As File</div>
+            <div class="export-options">
+                <div class="export-btn" onclick="exportDoc('pdf')"><i class="fa-solid fa-file-pdf text-red text-lg"></i><span>PDF</span></div>
+                <div class="export-btn" onclick="exportDoc('word')"><i class="fa-solid fa-file-word text-blue text-lg"></i><span>Word</span></div>
+                <div class="export-btn" onclick="exportDoc('txt')"><i class="fa-solid fa-file-lines text-gray text-lg"></i><span>Text</span></div>
+            </div>
+            <button class="btn btn-cancel mt-15" onclick="closeSaveModal()">Close</button>
+        </div>
+    </div>
+
+    <script src="assets/js/auth.js"></script>
+    <script src="assets/js/camera.js"></script>
+    <script src="assets/js/scanner.js"></script>
+    <script src="assets/js/editor.js"></script>
+    <script src="assets/js/export.js"></script>
+    <script src="assets/js/app.js"></script>
+</body>
+</html>
